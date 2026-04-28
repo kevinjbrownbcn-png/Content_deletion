@@ -1,0 +1,19 @@
+# Configuration for folder cleaner
+# Set the base path below (absolute path, no trailing slash or backslash)
+@base=C:\Work\Client\projects
+
+# List of relative subfolders to clean:
+# Indent with tabs or 4 spaces to define nested folders
+
+FolderA\
+    FolderA.1
+    FolderA.2
+        FolderA.2.1
+FolderB\
+    FolderB.1
+FolderC
+
+# Notes:
+# - This config will be read by the EXE
+# - Only update the @base path for your own machine
+# - Do not change the subfolder structure unless instructed

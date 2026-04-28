@@ -1,0 +1,117 @@
+# Folder Cleaner
+
+A small Windows desktop utility for clearing out the contents of configured folders — either permanently or via the Recycle Bin. Built with Python/tkinter and distributable as a standalone `.exe` via PyInstaller.
+
+---
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `cleaner_logic.py` | Core logic: config parsing, path resolution, deletion, logging |
+| `cleaner_gui.py` | tkinter GUI that wraps the logic |
+| `cleaner_gui.spec` | PyInstaller build spec to produce a standalone `.exe` |
+| `folders_config_template.txt` | Included template — copy to `folders_config.txt` and update `@base=` for your machine |
+
+---
+
+## How It Works
+
+### 1. `folders_config.txt` — the config file
+
+A pre-filled template (`folders_config_template.txt`) is included. Copy or rename it to `folders_config.txt` and place it next to the script or `.exe`.
+
+**The only thing you should normally change is the `@base=` path.** Do not alter the subfolder structure unless instructed.
+
+```
+# Configuration for folder cleaner
+# Set the base path below (absolute path, no trailing slash or backslash)
+@base=C:\Work\Client\projects
+
+# List of relative subfolders to clean:
+# Indent with tabs or 4 spaces to define nested folders
+
+FolderA\
+    FolderA.1
+    FolderA.2
+        FolderA.2.1
+FolderB\
+    FolderB.1
+FolderC
+```
+
+**Rules:**
+- `@base=` sets the root path everything else is relative to — use an absolute path with no trailing slash
+- Lines starting with `#` or blank lines are ignored
+- Indentation defines nesting: one tab (or four spaces) = one level
+- The cleaner deletes the **contents** of each folder, not the folder itself
+
+### 2. `cleaner_logic.py` — the engine
+
+Provides three functions used by the GUI (and usable independently):
+
+**`parse_config_file()`**
+Reads `folders_config.txt` and returns the base path plus a list of relative folder paths, resolving indentation into proper nested paths.
+
+**`get_full_paths(validate_paths=True)`**
+Joins the relative paths onto the base directory to produce absolute paths. Returns a `{relative: full_path}` dict. Pass `validate_paths=False` to skip existence warnings (used by the GUI on startup).
+
+**`delete_folder_contents(path, use_recycle_bin=False, log_func=None)`**
+Clears everything inside the given folder:
+- Skips silently if the folder doesn't exist or is empty
+- `use_recycle_bin=True` sends items to the OS Recycle Bin via `send2trash` (recoverable)
+- `use_recycle_bin=False` permanently deletes files (`os.unlink`) and subdirectories (`shutil.rmtree`)
+- Failures are caught individually — a partial deletion is still reported rather than crashing
+- `log_func` is an optional callback; pass any function that accepts a string to capture log output
+
+Logs are written to a `logs/` folder next to the script/exe, one timestamped file per run (e.g. `deletion_log_2026-04-06_14-30-00.txt`).
+
+### 3. `cleaner_gui.py` — the interface
+
+Launches a tkinter window with:
+- A scrollable list of checkboxes, one per configured folder
+- Top-level folders act as group toggles — ticking a parent ticks all its children
+- A "Move to Recycle Bin" option (default: permanent delete)
+- A confirmation dialog before any deletion runs
+- A startup warning if any configured folders are missing on disk
+
+---
+
+## Requirements
+
+```
+pip install send2trash
+```
+
+Python's `tkinter` is included in the standard library. Everything else (`os`, `shutil`, `datetime`, `sys`, `collections`) is also standard.
+
+---
+
+## Running as a Script
+
+```bash
+python cleaner_gui.py
+```
+
+Make sure `folders_config.txt` is in the same directory.
+
+---
+
+## Building a Standalone `.exe`
+
+The included `cleaner_gui.spec` bundles everything (including `folders_config.txt`) into a single no-console executable using PyInstaller.
+
+```bash
+pip install pyinstaller
+pyinstaller cleaner_gui.spec
+```
+
+The output will be at `dist/cleaner_gui.exe`. The `folders_config.txt` embedded at build time is a starting default — you can replace it next to the `.exe` for the live config.
+
+---
+
+## Notes
+
+- The cleaner only removes **contents inside** folders — the folders themselves are never deleted
+- Logs accumulate in the `logs/` subdirectory and are never automatically pruned
+- The spec sets `console=False`, so no terminal window appears when running the `.exe`

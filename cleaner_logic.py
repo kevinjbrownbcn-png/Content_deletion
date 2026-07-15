@@ -52,7 +52,7 @@ def parse_config_file():
     path_stack = []
 
     with open(CONFIG_FILE, 'r') as f:
-        for line in f:
+        for line_no, line in enumerate(f, start=1):
             raw_line = line.rstrip('\n')
             stripped = raw_line.strip()
 
@@ -64,14 +64,21 @@ def parse_config_file():
                 continue
 
             leading_whitespace = raw_line[:len(raw_line) - len(raw_line.lstrip())]
-            indent_level = 0
-            for ch in leading_whitespace:
-                if ch == '\t':
-                    indent_level += 1
-                elif ch == ' ':
-                    indent_level += 0.25
+            # Normalise tabs and spaces to one unit (1 tab == 4 spaces) so
+            # mixed indentation can't produce a different level than intended.
+            normalised = leading_whitespace.replace('\t', '    ')
+            if len(normalised) % 4 != 0:
+                raise ValueError(
+                    f"folders_config.txt line {line_no}: indentation must be in "
+                    f"units of 1 tab or 4 spaces: {raw_line!r}"
+                )
+            level = len(normalised) // 4
 
-            level = int(indent_level)
+            if level > len(path_stack):
+                raise ValueError(
+                    f"folders_config.txt line {line_no}: indentation jumps from "
+                    f"level {len(path_stack)} to {level} — skipped a parent folder: {stripped!r}"
+                )
             path_stack = path_stack[:level]
 
             folder_name = stripped.rstrip("\\/")
@@ -91,10 +98,16 @@ def get_full_paths(validate_paths=True):
     # directory to produce absolute paths. Returns a dict of {relative: full_path}.
     # If validate_paths=True, prints a warning for any path that doesn't exist on disk.
     base_folder, rel_paths = parse_config_file()
+    base_abs = os.path.abspath(base_folder)
     full_paths = {}
 
     for rel in rel_paths:
-        full_path = os.path.join(base_folder, rel)
+        full_path = os.path.abspath(os.path.join(base_folder, rel))
+        if os.path.commonpath([base_abs, full_path]) != base_abs:
+            raise ValueError(
+                f"folders_config.txt: '{rel}' resolves outside of @base "
+                f"({full_path}) — refusing to load it."
+            )
         if validate_paths and not os.path.exists(full_path):
             print(f"⚠️ Warning: Path does not exist: {full_path}")
         full_paths[rel] = full_path

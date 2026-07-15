@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['cleaner_gui.py'],
+    ['launcher.py'],
     pathex=[],
     binaries=[],
     datas=[('folders_config.txt', '.')],

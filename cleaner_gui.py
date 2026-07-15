@@ -1,19 +1,37 @@
 # --- Imports ---
 # tkinter is Python's built-in GUI library. messagebox handles popups, ttk provides
 # themed widgets. defaultdict is used to group folders by their top-level parent.
-# cleaner_logic provides the two core functions: loading folder paths from config
-# and performing the actual deletion.
+# cleaner_logic provides the core config/deletion/logging functions. theme applies
+# Kevin's standard dark/light colour scheme and remembers the chosen variant.
 import os
+import sys
+import webbrowser
 import tkinter as tk
 from tkinter import messagebox, ttk
 from collections import defaultdict
-from cleaner_logic import get_full_paths, delete_folder_contents
+from cleaner_logic import get_full_paths, delete_folder_contents, get_log_path, BASE_DIR
+import theme
 
 def main():
     # --- Window Setup ---
     # Creates the main application window and sets its title.
     root = tk.Tk()
     root.title("Folder Cleaner")
+
+    style = ttk.Style(root)
+    current_theme = {"name": theme.load_theme_preference()}
+
+    # --- Header ---
+    # Holds the title and the light/dark theme toggle button.
+    header = ttk.Frame(root)
+    header.pack(fill="x", side="top")
+    header.columnconfigure(0, weight=1)
+
+    title_label = ttk.Label(header, text="Folder Cleaner", font=(theme.FONT_FAMILY, 12, "bold"))
+    title_label.grid(row=0, column=0, sticky="w", padx=10, pady=8)
+
+    theme_btn = ttk.Button(header, text="")
+    theme_btn.grid(row=0, column=1, sticky="e", padx=10, pady=8)
 
     # --- Scrollable Frame ---
     # Builds a scrollable area to hold the folder checkboxes. This ensures the UI
@@ -110,28 +128,79 @@ def main():
     recycle_chk.pack(anchor='w', padx=10, pady=10)
 
     # --- Delete Handler ---
-    # Called when the Delete button is pressed. Shows a confirmation popup first —
-    # if the user cancels, nothing happens. Otherwise it loops through all checkboxes,
-    # and for every ticked folder calls delete_folder_contents from cleaner_logic.
-    # A completion popup is shown once all selected folders have been processed.
+    # Called when the Delete button is pressed. Shows a confirmation popup listing
+    # exactly which folders were selected and whether the deletion is permanent or
+    # via the recycle bin — if the user cancels, nothing happens. Otherwise it loops
+    # through all checkboxes, and for every ticked folder calls delete_folder_contents,
+    # writing a line per folder to a timestamped log file. A completion popup is shown
+    # once all selected folders have been processed.
     def delete_selected():
-        confirm = messagebox.askyesno("Confirm", "Are you sure you want to delete the selected folder contents?")
-        if not confirm:
+        chosen = [key for key, var in selections.items() if var.get()]
+        if not chosen:
+            messagebox.showinfo("Nothing Selected", "No folders were selected.")
             return
 
         use_recycle_bin = recycle_bin_var.get()
+        mode = "Recycle Bin" if use_recycle_bin else "PERMANENT delete"
+        folder_list = "\n".join(f"  - {key}" for key in sorted(chosen))
+        confirm = messagebox.askyesno(
+            "Confirm",
+            f"Mode: {mode}\n\nThe contents of these folders will be deleted:\n\n{folder_list}\n\nContinue?"
+        )
+        if not confirm:
+            return
 
-        for key, var in selections.items():
-            if var.get():
+        log_path = get_log_path()
+        with open(log_path, 'w', encoding='utf-8') as log_file:
+            def log_func(message):
+                log_file.write(message + "\n")
+
+            for key in chosen:
                 path = folders_dict[key]
-                delete_folder_contents(path, use_recycle_bin=use_recycle_bin)
+                delete_folder_contents(path, use_recycle_bin=use_recycle_bin, log_func=log_func)
 
-        messagebox.showinfo("Done", "Selected folders cleaned.")
+        messagebox.showinfo("Done", f"Selected folders cleaned.\n\nLog written to:\n{log_path}")
 
     # --- Delete Button ---
     # Triggers delete_selected when clicked.
     btn = ttk.Button(scrollable_frame, text="Delete Selected Folders", command=delete_selected)
     btn.pack(pady=10)
+
+    # --- Footer ---
+    # Minimal footer bar: just a link that opens README.md in the OS default
+    # viewer. No copyright/tagline/nav-link block since this isn't part of a
+    # larger site.
+    footer = ttk.Frame(root, style="Footer.TFrame")
+    footer.pack(fill="x", side="bottom")
+
+    def open_readme():
+        readme_path = os.path.join(BASE_DIR, "README.md")
+        if not os.path.exists(readme_path):
+            messagebox.showwarning("README Not Found", f"Could not find:\n{readme_path}")
+            return
+        try:
+            os.startfile(readme_path)
+        except OSError:
+            webbrowser.open(readme_path)
+
+    readme_link = ttk.Label(footer, text="README", style="FooterLink.TLabel", cursor="hand2")
+    readme_link.pack(side="right", padx=10, pady=6)
+    readme_link.bind("<Button-1>", lambda e: open_readme())
+
+    # --- Theme Application ---
+    # Applies the current palette to every themed widget, updates the toggle
+    # button's label, and persists the choice so it's remembered next launch.
+    def apply_current_theme():
+        theme.apply_theme(root, style, canvas, current_theme["name"])
+        theme_btn.configure(text="Light Mode" if current_theme["name"] == "dark" else "Dark Mode")
+
+    def toggle_theme():
+        current_theme["name"] = "light" if current_theme["name"] == "dark" else "dark"
+        theme.save_theme_preference(current_theme["name"])
+        apply_current_theme()
+
+    theme_btn.configure(command=toggle_theme)
+    apply_current_theme()
 
     # --- Start the GUI ---
     # Hands control to tkinter's event loop, which keeps the window open and

@@ -12,6 +12,8 @@ dist/
 # --- App-generated ---
 logs/
 folders_config.txt
+ui_settings.json
+crash_*.log
 
 # --- Environment ---
 .venv/
